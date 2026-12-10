@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="92" height="92" alt="Starsift logo">
+<img src="assets/logo.png" width="112" height="112" alt="Starsift logo">
 
 # Starsift
 
