@@ -10,10 +10,10 @@ import os
 
 import httpx
 
-from starhound.models import AnalysisResult, StellarDisposition
+from starsift.models import AnalysisResult, StellarDisposition
 
 SYSTEM_PROMPT = (
-    "You are Starhound, an autonomous exoplanet-hunting astrophysicist analyzing NASA TESS "
+    "You are Starsift, an autonomous exoplanet-hunting astrophysicist analyzing NASA TESS "
     "photometry inside Archil Firecracker sandboxes. Write concise, accurate 2-3 sentence "
     "scientific vetting notes citing specific measured values (period, depth in ppm, SDE, "
     "estimated planet radius in Earth radii, odd/even sigma, secondary eclipse SNR, flares). "
@@ -92,7 +92,7 @@ class AstrophysicistBrain:
                         "content-type": "application/json",
                     },
                     json={
-                        "model": os.environ.get("STARHOUND_MODEL", "claude-3-5-haiku-latest"),
+                        "model": os.environ.get("STARSIFT_MODEL", "claude-3-5-haiku-latest"),
                         "max_tokens": 220,
                         "system": SYSTEM_PROMPT,
                         "messages": [{"role": "user", "content": user_prompt}],
@@ -106,7 +106,7 @@ class AstrophysicistBrain:
                     "https://api.openai.com/v1/chat/completions",
                     headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
                     json={
-                        "model": os.environ.get("STARHOUND_MODEL", "gpt-4o-mini"),
+                        "model": os.environ.get("STARSIFT_MODEL", "gpt-4o-mini"),
                         "max_tokens": 220,
                         "messages": [
                             {"role": "system", "content": SYSTEM_PROMPT},
@@ -118,7 +118,7 @@ class AstrophysicistBrain:
                 return resp.json()["choices"][0]["message"]["content"]
 
             if self.provider == "gemini":
-                model = os.environ.get("STARHOUND_MODEL", "gemini-2.5-flash")
+                model = os.environ.get("STARSIFT_MODEL", "gemini-2.5-flash")
                 key = os.environ["GEMINI_API_KEY"]
                 resp = client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
@@ -135,7 +135,7 @@ class AstrophysicistBrain:
                     "https://openrouter.ai/api/v1/chat/completions",
                     headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
                     json={
-                        "model": os.environ.get("STARHOUND_MODEL", "google/gemini-2.5-flash"),
+                        "model": os.environ.get("STARSIFT_MODEL", "google/gemini-2.5-flash"),
                         "max_tokens": 220,
                         "messages": [
                             {"role": "system", "content": SYSTEM_PROMPT},

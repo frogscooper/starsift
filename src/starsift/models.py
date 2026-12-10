@@ -1,4 +1,4 @@
-"""Domain models for Starhound TESS star and exoplanet hunting."""
+"""Domain models for Starsift TESS star and exoplanet hunting."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ class HuntEvent(BaseModel):
 
 
 class HuntReport(BaseModel):
-    """Persistent summary of a Starhound hunting session."""
+    """Persistent summary of a Starsift hunting session."""
 
     session_id: str
     backend: str = Field(description="'archil' or 'local'")

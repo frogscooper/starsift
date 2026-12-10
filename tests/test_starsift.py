@@ -1,4 +1,4 @@
-"""Comprehensive test suite for Starhound (astrophysics, agent forking, dashboard, Archil backend)."""
+"""Comprehensive test suite for Starsift (astrophysics, agent forking, dashboard, Archil backend)."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from starhound.agent import StarhoundAgent
-from starhound.analysis import analyze_lightcurve
-from starhound.dashboard import create_dashboard_app
-from starhound.models import StarTarget, StellarDisposition
-from starhound.sandbox import ArchilObservatoryBackend, LocalObservatoryBackend
-from starhound.tess import LightCurveData, generate_synthetic_lightcurve
+from starsift.agent import StarsiftAgent
+from starsift.analysis import analyze_lightcurve
+from starsift.dashboard import create_dashboard_app
+from starsift.models import StarTarget, StellarDisposition
+from starsift.sandbox import ArchilObservatoryBackend, LocalObservatoryBackend
+from starsift.tess import LightCurveData, generate_synthetic_lightcurve
 
 
 def test_exoplanet_detection_and_vetting() -> None:
@@ -62,7 +62,7 @@ def test_lightcurve_npz_roundtrip() -> None:
 
 def test_end_to_end_agent_hunt_and_dashboard(tmp_path: Path) -> None:
     backend = LocalObservatoryBackend(root_dir=tmp_path / "obs", disk_name="test-observatory")
-    agent = StarhoundAgent(
+    agent = StarsiftAgent(
         backend,
         llm_provider="autopilot",
         max_parallel_forks=2,
@@ -119,13 +119,13 @@ def test_archil_backend_fork_and_firewall_fallback() -> None:
     """Verify ArchilObservatoryBackend calls the exact Archil SDK methods and handles Free-plan 403."""
     from archil import ArchilApiError
 
-    with patch("starhound.sandbox.Archil") as mock_archil_cls:
+    with patch("starsift.sandbox.Archil") as mock_archil_cls:
         mock_client = MagicMock()
         mock_archil_cls.return_value = mock_client
 
         mock_disk = MagicMock()
         mock_disk.id = "dsk-test123"
-        mock_disk.name = "starhound-observatory"
+        mock_disk.name = "starsift-observatory"
         mock_client.disks.list.return_value = [mock_disk]
 
         mock_base = MagicMock()
@@ -149,7 +149,7 @@ def test_archil_backend_fork_and_firewall_fallback() -> None:
         mock_client.sandboxes.create.side_effect = [err_403, mock_base]
 
         backend = ArchilObservatoryBackend(api_key="key-test", region="aws-us-east-1")
-        disk_id = backend.ensure_disk("starhound-observatory")
+        disk_id = backend.ensure_disk("starsift-observatory")
         assert disk_id == "dsk-test123"
 
         base = backend.create_base_sandbox("base", allow_network_hosts=["mast.stsci.edu"])

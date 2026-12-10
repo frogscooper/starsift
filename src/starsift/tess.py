@@ -17,7 +17,7 @@ import httpx
 import numpy as np
 from astropy.io import fits
 
-from starhound.models import StarTarget
+from starsift.models import StarTarget
 
 MAST_INVOKE_URL = "https://mast.stsci.edu/api/v0/invoke"
 MAST_DOWNLOAD_URL = "https://mast.stsci.edu/api/v0.1/Download/file"

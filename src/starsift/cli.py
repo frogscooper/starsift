@@ -1,4 +1,4 @@
-"""Rich CLI for Starhound — Autonomous TESS Star & Exoplanet Hunter on Archil."""
+"""Rich CLI for Starsift — Autonomous TESS Star & Exoplanet Hunter on Archil."""
 
 from __future__ import annotations
 
@@ -12,18 +12,18 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from starhound.agent import StarhoundAgent
-from starhound.dashboard import create_dashboard_app
-from starhound.models import HuntEvent, HuntReport, StellarDisposition
-from starhound.sandbox import (
+from starsift.agent import StarsiftAgent
+from starsift.dashboard import create_dashboard_app
+from starsift.models import HuntEvent, HuntReport, StellarDisposition
+from starsift.sandbox import (
     ArchilObservatoryBackend,
     LocalObservatoryBackend,
     ObservatoryBackend,
 )
-from starhound.tess import CURATED_TESS_TARGETS
+from starsift.tess import CURATED_TESS_TARGETS
 
 app = typer.Typer(
-    name="starhound",
+    name="starsift",
     help="Autonomous NASA TESS star & exoplanet hunting agent built on Archil sandboxes & disks.",
     no_args_is_help=True,
 )
@@ -70,7 +70,7 @@ def _print_event(ev: HuntEvent) -> None:
 
 def _render_results_table(report: HuntReport) -> None:
     table = Table(
-        title=f"Starhound Discoveries — Session {report.session_id} ({report.backend.upper()})",
+        title=f"Starsift Discoveries — Session {report.session_id} ({report.backend.upper()})",
         show_lines=True,
     )
     table.add_column("Star", style="bold white")
@@ -121,7 +121,7 @@ def hunt(
     ),
     limit: int = typer.Option(4, "--limit", min=1, max=20, help="Number of curated targets if --tic omitted."),
     forks: int = typer.Option(3, "--forks", min=1, max=8, help="Max parallel forked Archil sandboxes."),
-    disk: str = typer.Option("starhound-observatory", "--disk", help="Archil persistent disk name."),
+    disk: str = typer.Option("starsift-observatory", "--disk", help="Archil persistent disk name."),
     region: str = typer.Option(
         os.environ.get("ARCHIL_REGION", "aws-us-east-1"), "--region", help="Archil region."
     ),
@@ -133,20 +133,20 @@ def hunt(
         False, "--synthetic", help="Use deterministic synthetic TESS light curves instead of live MAST."
     ),
     local_dir: Path = typer.Option(
-        Path(".starhound_local_disk"), "--local-dir", help="Local disk directory when using --local."
+        Path(".starsift_local_disk"), "--local-dir", help="Local disk directory when using --local."
     ),
 ) -> None:
     """Launch an autonomous TESS star & exoplanet hunt on Archil."""
     console.print(
         Panel.fit(
-            "[bold cyan]STARHOUND[/bold cyan] — Autonomous TESS Star & Exoplanet Hunter\n"
+            "[bold cyan]STARSIFT[/bold cyan] — Autonomous TESS Star & Exoplanet Hunter\n"
             "[dim]Powered by Archil Persistent Disks, Firecracker Sandbox Forking & Egress Firewalls[/dim]",
             border_style="cyan",
         )
     )
     backend = _make_backend(local=local, disk_name=disk, region=region, local_dir=local_dir)
     try:
-        agent = StarhoundAgent(
+        agent = StarsiftAgent(
             backend,
             llm_provider=llm,
             max_parallel_forks=forks,
@@ -157,7 +157,7 @@ def hunt(
         _render_results_table(report)
         console.print(
             f"\n[bold green]Saved research notebook, SQLite catalog, and plots to disk "
-            f"`{report.disk_id}`.[/bold green] Run [cyan]starhound dashboard"
+            f"`{report.disk_id}`.[/bold green] Run [cyan]starsift dashboard"
             f"{' --local' if report.backend == 'local' else ''}[/cyan] to explore."
         )
     finally:
@@ -166,19 +166,19 @@ def hunt(
 
 @app.command()
 def status(
-    disk: str = typer.Option("starhound-observatory", "--disk", help="Archil persistent disk name."),
+    disk: str = typer.Option("starsift-observatory", "--disk", help="Archil persistent disk name."),
     region: str = typer.Option(
         os.environ.get("ARCHIL_REGION", "aws-us-east-1"), "--region", help="Archil region."
     ),
     local: bool = typer.Option(False, "--local", help="Read from local disk."),
-    local_dir: Path = typer.Option(Path(".starhound_local_disk"), "--local-dir"),
+    local_dir: Path = typer.Option(Path(".starsift_local_disk"), "--local-dir"),
 ) -> None:
     """Show the latest hunt results and Archil disk contents."""
     backend = _make_backend(local=local, disk_name=disk, region=region, local_dir=local_dir)
     try:
         backend.ensure_disk(disk)
         if not backend.exists("latest_hunt.json"):
-            console.print("[yellow]No hunt report found on disk yet. Run `starhound hunt`.[/yellow]")
+            console.print("[yellow]No hunt report found on disk yet. Run `starsift hunt`.[/yellow]")
             raise typer.Exit(code=0)
         report = HuntReport.model_validate(
             json.loads(backend.get_bytes("latest_hunt.json").decode("utf-8"))
@@ -193,10 +193,10 @@ def status(
 @app.command()
 def search(
     pattern: str = typer.Argument(..., help="Regex/text pattern to grep across dossiers on Archil disk."),
-    disk: str = typer.Option("starhound-observatory", "--disk"),
+    disk: str = typer.Option("starsift-observatory", "--disk"),
     region: str = typer.Option(os.environ.get("ARCHIL_REGION", "aws-us-east-1"), "--region"),
     local: bool = typer.Option(False, "--local"),
-    local_dir: Path = typer.Option(Path(".starhound_local_disk"), "--local-dir"),
+    local_dir: Path = typer.Option(Path(".starsift_local_disk"), "--local-dir"),
 ) -> None:
     """Search all star dossiers on the Archil disk using parallel `disk.grep`."""
     backend = _make_backend(local=local, disk_name=disk, region=region, local_dir=local_dir)
@@ -217,16 +217,16 @@ def search(
 def dashboard(
     port: int = typer.Option(8080, "--port", help="HTTP port for Mission Control."),
     host: str = typer.Option("127.0.0.1", "--host", help="Bind host."),
-    disk: str = typer.Option("starhound-observatory", "--disk"),
+    disk: str = typer.Option("starsift-observatory", "--disk"),
     region: str = typer.Option(os.environ.get("ARCHIL_REGION", "aws-us-east-1"), "--region"),
     local: bool = typer.Option(False, "--local"),
-    local_dir: Path = typer.Option(Path(".starhound_local_disk"), "--local-dir"),
+    local_dir: Path = typer.Option(Path(".starsift_local_disk"), "--local-dir"),
 ) -> None:
-    """Launch the Starhound Mission Control web dashboard."""
+    """Launch the Starsift Mission Control web dashboard."""
     backend = _make_backend(local=local, disk_name=disk, region=region, local_dir=local_dir)
     backend.ensure_disk(disk)
     console.print(
-        f"[bold cyan]Starting Starhound Mission Control[/bold cyan] at "
+        f"[bold cyan]Starting Starsift Mission Control[/bold cyan] at "
         f"[link=http://{host}:{port}]http://{host}:{port}[/link] "
         f"(reading from {backend.backend_name} disk `{backend.disk_id}`)"
     )
@@ -236,7 +236,7 @@ def dashboard(
 
 @app.command()
 def targets() -> None:
-    """List the curated real NASA TESS star targets included with Starhound."""
+    """List the curated real NASA TESS star targets included with Starsift."""
     table = Table(title="Curated Real NASA TESS Targets")
     table.add_column("Name", style="bold white")
     table.add_column("TIC ID", style="cyan")

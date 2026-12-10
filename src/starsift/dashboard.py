@@ -1,4 +1,4 @@
-"""Starhound Mission Control — FastAPI dashboard reading directly from the Archil disk."""
+"""Starsift Mission Control — FastAPI dashboard reading directly from the Archil disk."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
-from starhound.sandbox import ObservatoryBackend
+from starsift.sandbox import ObservatoryBackend
 
 DASHBOARD_HTML = """<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Starhound — TESS Exoplanet Hunter on Archil</title>
+  <title>Starsift — TESS Exoplanet Hunter on Archil</title>
   <style>
     :root {
       --bg: #070b14;
@@ -116,7 +116,7 @@ DASHBOARD_HTML = """<!doctype html>
   <header>
     <div class="brand">
       <div>
-        <h1>STARHOUND MISSION CONTROL</h1>
+        <h1>STARSIFT MISSION CONTROL</h1>
         <span>Autonomous TESS Exoplanet &amp; Star Hunter on Archil</span>
       </div>
     </div>
@@ -233,7 +233,7 @@ DASHBOARD_HTML = """<!doctype html>
       const res = await fetch('/api/report');
       if (!res.ok) {
         document.getElementById('results-body').innerHTML =
-          '<tr><td colspan="9" style="color:#94a3b8;">No hunt report found on disk yet. Run <code>starhound hunt</code> first.</td></tr>';
+          '<tr><td colspan="9" style="color:#94a3b8;">No hunt report found on disk yet. Run <code>starsift hunt</code> first.</td></tr>';
         return;
       }
       report = await res.json();
@@ -301,7 +301,7 @@ DASHBOARD_HTML = """<!doctype html>
 
 
 def create_dashboard_app(backend: ObservatoryBackend) -> FastAPI:
-    app = FastAPI(title="Starhound Mission Control", version="0.1.0")
+    app = FastAPI(title="Starsift Mission Control", version="0.1.0")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

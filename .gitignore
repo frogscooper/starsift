@@ -3,7 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-.starhound_local_disk/
+.starsift_local_disk/
 .env
 *.egg-info/
 dist/

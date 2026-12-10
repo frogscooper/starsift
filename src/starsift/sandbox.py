@@ -122,7 +122,7 @@ class ArchilObservatoryBackend:
         *,
         api_key: str | None = None,
         region: str | None = None,
-        disk_name: str = "starhound-observatory",
+        disk_name: str = "starsift-observatory",
     ) -> None:
         self.api_key = api_key or os.environ.get("ARCHIL_API_KEY", "")
         self.region = region or os.environ.get("ARCHIL_REGION", "aws-us-east-1")
@@ -233,7 +233,7 @@ class ArchilObservatoryBackend:
                 mem_size_mib=mem_size_mib,
                 mounts=mounts,
                 network=network,
-                labels={"app": "starhound", "role": "base"},
+                labels={"app": "starsift", "role": "base"},
                 wait=True,
             )
         except ArchilApiError as exc:
@@ -245,7 +245,7 @@ class ArchilObservatoryBackend:
                     vcpu_count=vcpu_count,
                     mem_size_mib=mem_size_mib,
                     mounts=mounts,
-                    labels={"app": "starhound", "role": "base"},
+                    labels={"app": "starsift", "role": "base"},
                     wait=True,
                 )
                 firewall_mode = "managed-free-allowlist"
@@ -328,7 +328,7 @@ class ArchilObservatoryBackend:
         # Forks inherit the external disk mount and cold-boot from the saved root disk checkpoint.
         if parent.status == "running":
             self.stop_sandbox(parent)
-        merged_labels = {"app": "starhound", "role": role}
+        merged_labels = {"app": "starsift", "role": role}
         if labels:
             merged_labels.update(labels)
         child = parent._raw.fork(name=name, labels=merged_labels, wait=True)
@@ -370,8 +370,8 @@ class LocalObservatoryBackend:
 
     def __init__(
         self,
-        root_dir: str | Path = ".starhound_local_disk",
-        disk_name: str = "starhound-local-observatory",
+        root_dir: str | Path = ".starsift_local_disk",
+        disk_name: str = "starsift-local-observatory",
     ) -> None:
         self.root = Path(root_dir).resolve()
         self.root.mkdir(parents=True, exist_ok=True)

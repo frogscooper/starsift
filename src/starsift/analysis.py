@@ -24,14 +24,14 @@ from scipy.signal import savgol_filter
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from starhound.models import (
+from starsift.models import (
     AnalysisResult,
     StarTarget,
     StellarDisposition,
     TransitSignal,
     VettingMetrics,
 )
-from starhound.tess import LightCurveData
+from starsift.tess import LightCurveData
 
 RSUN_IN_REARTH = 109.076
 
@@ -381,7 +381,7 @@ def render_diagnostic_plot(
 
     disp = result.disposition.value.replace("_", " ")
     fig.suptitle(
-        f"STARHOUND  |  {result.target.name} (TIC {result.target.tic_id})  |  {disp} ({result.confidence*100:.0f}%)",
+        f"STARSIFT  |  {result.target.name} (TIC {result.target.tic_id})  |  {disp} ({result.confidence*100:.0f}%)",
         color="#f8fafc",
         fontsize=12.5,
         fontweight="bold",

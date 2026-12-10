@@ -1,8 +1,8 @@
 """Sandbox worker entry point executed inside each forked Archil Firecracker sandbox.
 
 Usage inside sandbox:
-    python3 -m starhound.worker_script --observatory /mnt/observatory --tic 100100827
-    python3 -m starhound.worker_script --observatory /mnt/observatory --tic 100100827 --deep-dive
+    python3 -m starsift.worker_script --observatory /mnt/observatory --tic 100100827
+    python3 -m starsift.worker_script --observatory /mnt/observatory --tic 100100827 --deep-dive
 """
 
 from __future__ import annotations
@@ -13,13 +13,13 @@ from pathlib import Path
 
 import numpy as np
 
-from starhound.analysis import (
+from starsift.analysis import (
     analyze_lightcurve,
     detrend_savgol,
     run_bls_search,
 )
-from starhound.models import AnalysisResult, StarTarget
-from starhound.tess import LightCurveData
+from starsift.models import AnalysisResult, StarTarget
+from starsift.tess import LightCurveData
 
 
 def run_primary_analysis(observatory: Path, tic_id: int) -> AnalysisResult:
@@ -126,7 +126,7 @@ def run_deep_dive_analysis(observatory: Path, tic_id: int) -> dict[str, object]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Starhound Archil sandbox worker")
+    parser = argparse.ArgumentParser(description="Starsift Archil sandbox worker")
     parser.add_argument("--observatory", required=True, help="Mounted Archil disk path")
     parser.add_argument("--tic", required=True, type=int, help="TIC ID to analyze")
     parser.add_argument("--deep-dive", action="store_true", help="Run specialist hypothesis deep-dive")

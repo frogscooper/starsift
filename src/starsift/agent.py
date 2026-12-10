@@ -1,8 +1,8 @@
-"""Autonomous Starhound Exoplanet & Star Hunting Agent orchestrated on Archil.
+"""Autonomous Starsift Exoplanet & Star Hunting Agent orchestrated on Archil.
 
 Lifecycle:
-  1. Ensure persistent Archil Disk (`starhound-observatory`)
-  2. Stage starhound worker package + target TESS light curves (real MAST or synthetic)
+  1. Ensure persistent Archil Disk (`starsift-observatory`)
+  2. Stage starsift worker package + target TESS light curves (real MAST or synthetic)
   3. Boot Base Firecracker Sandbox with Archil disk mounted & egress firewall
   4. Install astronomy stack once on the persistent root disk, then lock down firewall
   5. Stop base sandbox and FORK N parallel worker sandboxes (copy-on-write!)
@@ -24,8 +24,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from starhound.llm import AstrophysicistBrain
-from starhound.models import (
+from starsift.llm import AstrophysicistBrain
+from starsift.models import (
     AnalysisResult,
     HuntEvent,
     HuntReport,
@@ -34,13 +34,13 @@ from starhound.models import (
     StellarDisposition,
     utc_now_iso,
 )
-from starhound.sandbox import (
+from starsift.sandbox import (
     MOUNT_PATH,
     TESS_DATA_ALLOWLIST,
     ObservatoryBackend,
     SandboxHandle,
 )
-from starhound.tess import (
+from starsift.tess import (
     CURATED_TESS_TARGETS,
     LightCurveData,
     fetch_tess_lightcurve_from_mast,
@@ -59,7 +59,7 @@ PACKAGE_FILES = [
 ]
 
 
-class StarhoundAgent:
+class StarsiftAgent:
     """Autonomous exoplanet & star hunting orchestrator."""
 
     def __init__(
@@ -121,11 +121,11 @@ class StarhoundAgent:
         return [lookup_tic_metadata(tid) for tid in tic_ids]
 
     def _stage_worker_package(self) -> None:
-        """Upload the starhound analysis modules onto the persistent Archil disk."""
+        """Upload the starsift analysis modules onto the persistent Archil disk."""
         pkg_dir = Path(__file__).resolve().parent
         for fname in PACKAGE_FILES:
             content = (pkg_dir / fname).read_bytes()
-            self.backend.put_bytes(f"code/starhound/{fname}", content, content_type="text/x-python")
+            self.backend.put_bytes(f"code/starsift/{fname}", content, content_type="text/x-python")
         self._emit("stage", f"Staged {len(PACKAGE_FILES)} worker modules onto Archil disk")
 
     def _stage_lightcurves(self, targets: list[StarTarget]) -> list[StarTarget]:
@@ -192,7 +192,7 @@ class StarhoundAgent:
 
     def _prepare_base_sandbox(self) -> SandboxHandle:
         """Create and provision the base Firecracker sandbox with the astronomy stack."""
-        base_name = f"starhound-base-{self.session_id[-4:]}"
+        base_name = f"starsift-base-{self.session_id[-4:]}"
         self._emit(
             "provision",
             f"Creating base Firecracker sandbox '{base_name}' with Archil disk mounted at {MOUNT_PATH}",
@@ -247,7 +247,7 @@ class StarhoundAgent:
         target: StarTarget,
         cleanup_forks: bool = True,
     ) -> AnalysisResult:
-        fork_name = f"starhound-tic-{target.tic_id}"
+        fork_name = f"starsift-tic-{target.tic_id}"
         worker = self.backend.fork_sandbox(
             base,
             name=fork_name,
@@ -265,7 +265,7 @@ class StarhoundAgent:
         obs_path = self.backend.mount_path
         py = self._python_bin()
         cmd = (
-            f"PYTHONPATH={obs_path}/code {py} -m starhound.worker_script "
+            f"PYTHONPATH={obs_path}/code {py} -m starsift.worker_script "
             f"--observatory {obs_path} --tic {target.tic_id}"
         )
 
@@ -297,7 +297,7 @@ class StarhoundAgent:
         cleanup_forks: bool = True,
     ) -> AnalysisResult:
         tic = result.target.tic_id
-        fork_name = f"starhound-deepdive-{tic}"
+        fork_name = f"starsift-deepdive-{tic}"
         specialist = self.backend.fork_sandbox(
             base,
             name=fork_name,
@@ -315,7 +315,7 @@ class StarhoundAgent:
         obs_path = self.backend.mount_path
         py = self._python_bin()
         cmd = (
-            f"PYTHONPATH={obs_path}/code {py} -m starhound.worker_script "
+            f"PYTHONPATH={obs_path}/code {py} -m starsift.worker_script "
             f"--observatory {obs_path} --tic {tic} --deep-dive"
         )
         try:
@@ -334,7 +334,7 @@ class StarhoundAgent:
     def _write_dossier_and_catalog(self, results: list[AnalysisResult]) -> None:
         """Write individual Markdown dossiers, a master Research Notebook, and SQLite catalog."""
         notebook_lines = [
-            "# Starhound Observatory Research Notebook",
+            "# Starsift Observatory Research Notebook",
             "",
             f"- **Session:** `{self.session_id}`",
             f"- **Backend:** `{self.backend.backend_name}` (Disk `{self.backend.disk_id}` / `{self.backend.disk_name}`)",
