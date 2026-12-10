@@ -191,15 +191,17 @@ class ArchilObservatoryBackend:
         for m in getattr(result, "matches", []):
             matches.append(
                 {
-                    "path": getattr(m, "path", ""),
-                    "line_number": getattr(m, "line_number", 0),
-                    "line": getattr(m, "line", ""),
+                    "path": getattr(m, "file", None) or getattr(m, "path", ""),
+                    "line_number": getattr(m, "line", None) or getattr(m, "line_number", 0),
+                    "line": (getattr(m, "text", None) or "").strip()[:240],
                 }
             )
         return matches
 
     def serverless_exec(self, command: str) -> CommandOutput:
-        res = self.disk.exec(command)
+        # Archil serverless disk.exec always mounts the disk at /mnt/archil
+        cmd = command.replace(MOUNT_PATH, "/mnt/archil")
+        res = self.disk.exec(cmd)
         return CommandOutput(
             stdout=getattr(res, "stdout", "") or "",
             stderr=getattr(res, "stderr", "") or "",
@@ -356,6 +358,11 @@ class ArchilObservatoryBackend:
         handle._raw.run(command, cwd=cwd, collect_output=False)
 
     def delete_sandbox(self, handle: SandboxHandle) -> None:
+        if handle.status in ("running", "starting", "resuming"):
+            try:
+                self.stop_sandbox(handle)
+            except ArchilError:
+                pass
         handle._raw.delete()
         handle.status = "deleted"
 
