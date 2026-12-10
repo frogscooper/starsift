@@ -1,9 +1,9 @@
 # Starsift — Archil Holiday Hackathon Submission Kit
 
-This file contains everything you need to complete **The Nice List** for the [Archil Holiday Hackathon](https://archil.com/holiday-hackathon) before **Dec 14, 11:59pm PT**:
+Complete **The Nice List** for the [Archil Holiday Hackathon](https://archil.com/holiday-hackathon) before **Dec 14, 11:59pm PT**:
 
-- [x] **1. Built on Archil** — Persistent Archil Disk, Firecracker Sandboxes, millisecond copy-on-write Sandbox Forking, Dynamic Egress Firewall, Serverless `disk.exec`, and Parallel `disk.grep`.
-- [ ] **2. Public GitHub repo** — Push this repository to GitHub with `README.md`.
+- [x] **1. Built on Archil** — Persistent Archil Disk, Firecracker Sandboxes, copy-on-write Sandbox Forking (`10.9×` faster than cold boot), Air-Gapped Egress Firewall (`offline-deny-all`), Serverless `disk.exec`, Parallel `disk.grep`, and `disk.share`.
+- [ ] **2. Public GitHub repo** — Flip `frogscooper/archil-hackathon` to Public when ready to submit.
 - [ ] **3. Public (or Unlisted) YouTube demo video** — Follow the 90-second script below.
 - [ ] **4. Post on X** — Tag `@archildata` and include `#ArchilHolidayHack` + your repo & YouTube links.
 
@@ -15,37 +15,36 @@ This file contains everything you need to complete **The Nice List** for the [Ar
 ```bash
 export ARCHIL_API_KEY="key-your-archil-key"
 export ARCHIL_REGION="aws-us-east-1"
-# Optional for AI-authored astrophysics vetting notes:
+# Optional for LLM-authored vetting notes & scripts:
 # export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
 ### Beat 1 — The Hook (0:00 – 0:15)
-> "Hi! For the Archil Holiday Hackathon, I built **Starsift** — an autonomous astrophysicist agent that hunts for real exoplanets and active stars in NASA TESS space telescope data using Archil's persistent disks and Firecracker sandbox forking."
+> "For the Archil Holiday Hackathon, I built **Starsift** — an autonomous astrophysicist agent that hunts NASA TESS space telescope data across air-gapped, copy-on-write forked Archil Firecracker sandboxes."
 
-### Beat 2 — Run the Hunt Live (0:15 – 0:45)
-Run in a clean terminal:
+### Beat 2 — Live Archil Hunt & Fork Telemetry (0:15 – 0:50)
+Run in a zoomed terminal:
 ```bash
-uv run starsift hunt --limit 4 --forks 3
+uv run starsift hunt --tic 206584800 --tic 176193144 --tic 261136679 --forks 3
 ```
-Narrate what appears on screen:
-1. **Persistent Archil Disk (`starsift-observatory`)**: Downloads real 2-minute cadence NASA TESS FITS light curves (WASP-18, Pi Mensae, L 98-59, AU Mic) and caches them on the Archil disk.
-2. **Prepared Base Sandbox + Firewall Lockdown**: Installs `astropy`, `scipy`, and `matplotlib` once onto the sandbox's persistent root disk, then locks down the egress firewall to `default: "deny"` so analysis runs completely air-gapped.
-3. **Copy-on-Write Sandbox Forking**: Stops/checkpoints the base sandbox and forks parallel Firecracker workers in milliseconds — one per star — running Box Least Squares transit searches, Lomb-Scargle variability analysis, and automated vetting.
-4. **Specialist Deep-Dive Fork**: When Starsift spots a high-SDE transit candidate, it forks an extra specialist sandbox to test detrending stability across 3 windows and mask the primary transit to search for a **second planet** in the same system!
-5. **Serverless `disk.exec` + Catalog**: Writes Markdown dossiers, a Research Notebook (`NOTEBOOK.md`), a SQLite catalog (`catalog.db`), and 4-panel plots to the Archil disk.
+Point out on screen:
+1. **Persistent Archil Disk (`starsift-observatory`)**: Instant cache hits for real 2-minute NASA TESS light curves.
+2. **Air-Gapped Egress Firewall**: Installs `astropy`/`scipy`/`matplotlib` once on the base sandbox (`~18s`), then locks egress to **`offline-deny-all`**.
+3. **Copy-on-Write Firecracker Forks (`~1.6s` — `10.9×` faster)**: Forks 3 parallel worker sandboxes + 3 specialist deep-dive forks in seconds.
+4. **Air-Gapped AI Verification Script**: Inside each specialist fork, Starsift writes and executes a custom 300-draw bootstrap uncertainty & V-shape script (`U-shaped/planetary`) — recovering Pi Mensae c to **0.006%** period accuracy and TESS Sector 103 candidates `TIC 206584800` & `TIC 176193144` to **0.02%**.
 
-### Beat 3 — Mission Control Dashboard & Disk Grep (0:45 – 1:15)
+### Beat 3 — Mission Control, `disk.share()`, & Parallel `disk.grep` (0:50 – 1:20)
 ```bash
 uv run starsift dashboard
 ```
 Open `http://127.0.0.1:8080` and show:
-- The ranked exoplanet candidates table (e.g. WASP-18 b recovered at `P = 0.941 d`, Pi Mensae c, L 98-59).
-- Click a star to show the **4-panel dark observatory diagnostic plot** (Raw vs Detrended light curve, BLS Periodogram, Phase-Folded Transit fit, Odd vs Even Vetting).
-- Show the **Archil Firecracker Sandbox Fleet** panel with parent-child fork IDs and firewall status.
-- Run a live **Archil Disk Parallel Grep** (e.g., search `EXOPLANET` or `flare`) right in the UI or via `uv run starsift search EXOPLANET`.
+- Top **Archil Fork Telemetry** cards (`Base Cold Setup`, `Avg Fork Time`, `Fork Speedup`).
+- Click `TIC 206584800` to show its 4-panel TESS diagnostic plot + air-gapped AI verification output.
+- Click **Generate Archil Share Link (`disk.share`)** to mint a presigned URL right from the Archil disk.
+- Run a live **Archil Disk Parallel Grep** (`U-shaped` or `EXOPLANET`) across all persisted dossiers.
 
-### Beat 4 — Wrap-up (1:15 – 1:30)
-> "Because the observatory state lives on an Archil disk, Starsift can pause between TESS sectors at zero idle compute cost and resume anytime. Check out the repo in the description — happy holidays!"
+### Beat 4 — Unlisted Sector Sweeps & Wrap-Up (1:20 – 1:30)
+> "Starsift isn't limited to known planets — `starsift sweep --sector 103` scans unlisted TESS stars across any sector, excludes known TOIs, and already flagged uncataloged SIMBAD variables like `TIC 14939457` and `TIC 17528840`. Repo link in the description!"
 
 ---
 
@@ -54,8 +53,11 @@ Open `http://127.0.0.1:8080` and show:
 ```text
 I built Starsift for the #ArchilHolidayHack with @archildata 🎄🔭
 
-An autonomous agent that hunts real NASA TESS space telescope data for exoplanets & active stars using @archildata persistent disks, millisecond Firecracker sandbox forks (parallel star sweeps + 2nd-planet deep dives), egress firewalls & disk grep.
+An autonomous agent that hunts NASA TESS space telescope data across air-gapped, copy-on-write forked Archil Firecracker sandboxes:
+⚡ 10.9× faster sandbox forks (17.8s cold setup → 1.6s forks)
+🔒 offline-deny-all firewall for AI-generated verification code
+🪐 Recovered TESS Sector 103 candidates to 0.02% accuracy & flagged uncataloged SIMBAD variables
 
-Repo: <YOUR_GITHUB_REPO_URL>
+Repo: https://github.com/frogscooper/archil-hackathon
 Demo: <YOUR_YOUTUBE_URL>
 ```
