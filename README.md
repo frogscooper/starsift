@@ -171,6 +171,4 @@ uv run ruff check src tests
 uv run pytest -v
 ```
 
-See [DEMO_SCRIPT.md](DEMO_SCRIPT.md) for the 90-second YouTube walkthrough and X submission template.
-
 </details>
