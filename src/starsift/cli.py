@@ -20,7 +20,7 @@ from starsift.sandbox import (
     LocalObservatoryBackend,
     ObservatoryBackend,
 )
-from starsift.tess import CURATED_TESS_TARGETS
+from starsift.tess import CURATED_TESS_TARGETS, discover_unlisted_tess_targets
 
 app = typer.Typer(
     name="starsift",
@@ -60,6 +60,7 @@ def _print_event(ev: HuntEvent) -> None:
         "hunt": "bright_blue",
         "analyzed": "bright_green",
         "deep-dive": "bright_yellow",
+        "crossmatch": "bright_magenta",
         "serverless": "cyan",
         "hibernate": "dim",
         "complete": "bold green",
@@ -232,6 +233,53 @@ def dashboard(
     )
     web_app = create_dashboard_app(backend)
     uvicorn.run(web_app, host=host, port=port, log_level="warning")
+
+
+@app.command()
+def sweep(
+    sector: int = typer.Option(103, "--sector", min=1, help="TESS sector number to sweep (e.g. 103)."),
+    count: int = typer.Option(16, "--count", min=1, max=60, help="Number of unlisted TESS stars to scan."),
+    offset: int = typer.Option(0, "--offset", min=0, help="Offset into the sector target list."),
+    forks: int = typer.Option(4, "--forks", min=1, max=8, help="Max parallel forked Archil sandboxes."),
+    sectors: int = typer.Option(2, "--sectors", min=1, max=5, help="Max TESS sectors to stitch per star."),
+    disk: str = typer.Option("starsift-observatory", "--disk", help="Archil persistent disk name."),
+    region: str = typer.Option(
+        os.environ.get("ARCHIL_REGION", "aws-us-east-1"), "--region", help="Archil region."
+    ),
+    llm: str | None = typer.Option(None, "--llm", help="LLM provider or autopilot."),
+    local: bool = typer.Option(False, "--local", help="Run locally without Archil."),
+    local_dir: Path = typer.Option(Path(".starsift_local_disk"), "--local-dir"),
+) -> None:
+    """Sweep a TESS sector for UNLISTED stars (excluding known TOIs) and hunt for new signals."""
+    console.print(
+        Panel.fit(
+            f"[bold cyan]STARSIFT SECTOR {sector} SWEEP[/bold cyan] — Hunting {count} Unlisted TESS Stars\n"
+            f"[dim]Offset={offset} | Stitching up to {sectors} TESS sectors/star | Cross-matching SIMBAD + TOI[/dim]",
+            border_style="cyan",
+        )
+    )
+    console.print(f"[cyan]Fetching official STScI TESS Sector {sector} manifest & filtering out known TOIs...[/cyan]")
+    targets = discover_unlisted_tess_targets(sector=sector, count=count, offset=offset)
+    if not targets:
+        console.print(f"[yellow]No unlisted TESS SPOC stars found in Sector {sector} at offset {offset}.[/yellow]")
+        raise typer.Exit(code=1)
+    console.print(f"[green]Selected {len(targets)} unlisted TESS Sector {sector} stars not in the NASA TOI catalog.[/green]")
+
+    backend = _make_backend(local=local, disk_name=disk, region=region, local_dir=local_dir)
+    try:
+        agent = StarsiftAgent(
+            backend,
+            llm_provider=llm,
+            max_parallel_forks=forks,
+            max_sectors=sectors,
+            use_synthetic=False,
+            allow_synthetic_fallback=False,
+            on_event=_print_event,
+        )
+        report = agent.hunt(targets_override=targets)
+        _render_results_table(report)
+    finally:
+        backend.close()
 
 
 @app.command()

@@ -43,6 +43,7 @@ from starsift.sandbox import (
 from starsift.tess import (
     CURATED_TESS_TARGETS,
     LightCurveData,
+    crossmatch_star_catalogs,
     fetch_tess_lightcurve_from_mast,
     generate_synthetic_lightcurve,
     lookup_tic_metadata,
@@ -68,13 +69,17 @@ class StarsiftAgent:
         *,
         llm_provider: str | None = None,
         max_parallel_forks: int = 3,
+        max_sectors: int = 2,
         use_synthetic: bool = False,
+        allow_synthetic_fallback: bool = True,
         on_event: EventCallback | None = None,
     ) -> None:
         self.backend = backend
         self.brain = AstrophysicistBrain(preferred_provider=llm_provider)
         self.max_parallel_forks = max(1, max_parallel_forks)
+        self.max_sectors = max(1, max_sectors)
         self.use_synthetic = use_synthetic
+        self.allow_synthetic_fallback = allow_synthetic_fallback
         self.on_event = on_event
 
         self.session_id = f"hunt-{uuid.uuid4().hex[:8]}"
@@ -166,16 +171,25 @@ class StarsiftAgent:
                 )
                 try:
                     lc = fetch_tess_lightcurve_from_mast(
-                        target.tic_id, preferred_sector=target.sector
+                        target.tic_id,
+                        preferred_sector=target.sector,
+                        max_sectors=self.max_sectors,
                     )
                     self._emit(
                         "ingest",
-                        f"Cached {len(lc.time):,} TESS cadences (Sector {lc.sector}) for {target.name} onto Archil disk",
+                        f"Cached {len(lc.time):,} TESS cadences ({lc.data_source}, Sector {lc.sector}) for {target.name} onto Archil disk",
                         tic_id=target.tic_id,
                         sector=lc.sector,
                         points=len(lc.time),
                     )
                 except Exception as exc:
+                    if not self.allow_synthetic_fallback:
+                        self._emit(
+                            "ingest",
+                            f"Skipping TIC {target.tic_id} (no real TESS SPOC _lc.fits on MAST: {exc})",
+                            tic_id=target.tic_id,
+                        )
+                        continue
                     self._emit(
                         "ingest",
                         f"MAST fetch failed for TIC {target.tic_id} ({exc}); falling back to synthetic photometry",
@@ -468,6 +482,7 @@ class StarsiftAgent:
         self,
         *,
         tic_ids: list[int] | None = None,
+        targets_override: list[StarTarget] | None = None,
         limit: int = 4,
         cleanup_forks: bool = True,
         pause_base_when_done: bool = True,
@@ -481,7 +496,11 @@ class StarsiftAgent:
             disk_id=disk_id,
         )
 
-        targets = self.resolve_targets(tic_ids, limit=limit)
+        targets = (
+            targets_override
+            if targets_override is not None
+            else self.resolve_targets(tic_ids, limit=limit)
+        )
         self._stage_worker_package()
         staged_targets = self._stage_lightcurves(targets)
 
@@ -509,7 +528,7 @@ class StarsiftAgent:
                     disposition=res.disposition.value,
                 )
 
-        # Specialist deep-dive fork for every promising exoplanet candidate!
+        # Specialist deep-dive fork + SIMBAD/TOI cross-match for promising discoveries!
         enriched: list[AnalysisResult] = []
         for res in results:
             if res.transit and res.transit.sde >= 6.0 and res.disposition in (
@@ -517,6 +536,31 @@ class StarsiftAgent:
                 StellarDisposition.CONFIRMED_EXOPLANET_MATCH,
             ):
                 res = self._run_deep_dive_fork(base, res, cleanup_forks=cleanup_forks)
+            if (
+                not self.use_synthetic
+                and res.transit
+                and res.transit.sde >= 6.0
+                and res.disposition
+                in (
+                    StellarDisposition.EXOPLANET_CANDIDATE,
+                    StellarDisposition.ECLIPSING_BINARY,
+                )
+            ):
+                xm = crossmatch_star_catalogs(res.target.tic_id, res.target.ra, res.target.dec)
+                simbad_str = (
+                    f"{xm['simbad_main_id']} [{xm['simbad_otype']}]"
+                    if xm["simbad_main_id"]
+                    else "Not in SIMBAD"
+                )
+                toi_str = "IN TOI CATALOG" if xm["in_toi_catalog"] else "NOT in NASA TOI catalog"
+                eb_tag = (
+                    "KNOWN EB in SIMBAD"
+                    if xm["is_known_eb_in_simbad"]
+                    else "UNCATALOGED as EB in SIMBAD"
+                )
+                xm_note = f"Catalog cross-match: {toi_str}; SIMBAD: {simbad_str} ({eb_tag})."
+                res.deep_dive_notes = f"{res.deep_dive_notes} {xm_note}".strip()
+                self._emit("crossmatch", f"{res.target.name}: {xm_note}", tic_id=res.target.tic_id)
             res.agent_summary = self.brain.summarize_discovery(res)
             enriched.append(res)
 

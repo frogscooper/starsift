@@ -90,42 +90,71 @@ def detect_flares(detrended_flux: np.ndarray, sigma_threshold: float = 5.0) -> t
     return flare_count, max_sig
 
 
+def clip_positive_flares(detrended_flux: np.ndarray, sigma_upper: float = 4.5) -> np.ndarray:
+    """Clip upward flare spikes before BLS so flares don't distort transit baselines."""
+    med = float(np.nanmedian(detrended_flux))
+    mad = float(np.nanmedian(np.abs(detrended_flux - med)) * 1.4826)
+    if mad <= 0:
+        return detrended_flux
+    upper = med + sigma_upper * mad
+    return np.where(detrended_flux > upper, med, detrended_flux)
+
+
 def run_bls_search(
     time: np.ndarray,
     detrended_flux: np.ndarray,
     flux_err: np.ndarray,
     *,
-    min_period: float = 0.5,
+    min_period: float = 0.4,
     max_period: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
-    """Run Box Least Squares transit periodogram and return (periods, power, best_stats)."""
+    """Two-stage Box Least Squares transit periodogram (broad scan + fine-grid peak zoom)."""
+    clean_flux = clip_positive_flares(detrended_flux)
     span = float(time[-1] - time[0])
     if max_period is None:
-        max_period = max(min_period + 0.5, min(14.0, span / 2.1))
-    durations = np.array([0.04, 0.06, 0.09, 0.12, 0.16, 0.22])
+        max_period = max(min_period + 0.5, min(15.0, span / 2.05))
+    durations = np.array([0.035, 0.055, 0.085, 0.12, 0.16, 0.22])
     durations = durations[durations < min_period * 0.45]
     if len(durations) == 0:
         durations = np.array([0.05, 0.10])
 
-    bls = BoxLeastSquares(time, detrended_flux, flux_err)
-    # Frequency grid scaled to span so we don't miss narrow transits
-    n_periods = min(3500, max(1200, int(span * 100)))
+    bls = BoxLeastSquares(time, clean_flux, flux_err)
+    # Stage 1: Broad period scan
+    n_periods = min(3800, max(1400, int(span * 110)))
     periods = np.linspace(min_period, max_period, n_periods)
     results = bls.power(periods, durations, objective="snr")
 
     power = np.asarray(results.power, dtype=np.float64)
     power = np.nan_to_num(power, nan=0.0, posinf=0.0, neginf=0.0)
     best_idx = int(np.argmax(power))
-
-    best_period = float(results.period[best_idx])
-    best_t0 = float(results.transit_time[best_idx])
-    best_duration = float(results.duration[best_idx])
-    best_depth = max(0.0, float(results.depth[best_idx]))
-    best_snr = float(results.depth_snr[best_idx]) if hasattr(results, "depth_snr") else float(power[best_idx])
-
     med_p = float(np.median(power))
     std_p = float(np.std(power))
-    sde = (float(power[best_idx]) - med_p) / std_p if std_p > 1e-12 else 0.0
+
+    # Stage 2: Fine-grid zoom (+/- 2.5%) around the top peak for exact period recovery
+    coarse_p = float(results.period[best_idx])
+    zoom_lo = max(min_period, coarse_p * 0.975)
+    zoom_hi = min(max_period, coarse_p * 1.025)
+    fine_periods = np.linspace(zoom_lo, zoom_hi, 450)
+    fine_res = bls.power(fine_periods, durations, objective="snr")
+    fine_power = np.nan_to_num(np.asarray(fine_res.power, dtype=np.float64), nan=0.0)
+    fine_idx = int(np.argmax(fine_power))
+
+    if float(fine_power[fine_idx]) >= float(power[best_idx]):
+        best_period = float(fine_res.period[fine_idx])
+        best_t0 = float(fine_res.transit_time[fine_idx])
+        best_duration = float(fine_res.duration[fine_idx])
+        best_depth = max(0.0, float(fine_res.depth[fine_idx]))
+        best_power = float(fine_power[fine_idx])
+        best_snr = float(fine_res.depth_snr[fine_idx]) if hasattr(fine_res, "depth_snr") else best_power
+    else:
+        best_period = coarse_p
+        best_t0 = float(results.transit_time[best_idx])
+        best_duration = float(results.duration[best_idx])
+        best_depth = max(0.0, float(results.depth[best_idx]))
+        best_power = float(power[best_idx])
+        best_snr = float(results.depth_snr[best_idx]) if hasattr(results, "depth_snr") else best_power
+
+    sde = (best_power - med_p) / std_p if std_p > 1e-12 else 0.0
 
     # Count distinct observed transits
     transit_epochs = np.round((time - best_t0) / best_period).astype(np.int64)
@@ -222,6 +251,13 @@ def compute_vetting(
     if not detrend_agree:
         flags.append(f"DETREND_PERIOD_DRIFT(alt={alt_period:.3f}d)")
 
+    # 6. Box-vs-Sinusoid check: reject smooth starspot rotation masquerading as a wide transit
+    duty_cycle = dur / max(period, 1e-6)
+    if duty_cycle > 0.12 and ls_max_power > 0.35:
+        ls_ratio = ls_period / max(period, 1e-6)
+        if abs(ls_ratio - 1.0) < 0.08 or abs(ls_ratio - 2.0) < 0.08:
+            flags.append(f"SINUSOIDAL_VARIABILITY(LS_P={ls_period:.2f}d,duty={duty_cycle:.2f})")
+
     passed = len(flags) == 0
     return VettingMetrics(
         odd_depth_ppm=round(odd_depth * 1e6, 1),
@@ -252,7 +288,13 @@ def classify_target(
             return StellarDisposition.ECLIPSING_BINARY, min(0.96, 0.65 + transit.sde / 40.0)
 
     if vetting.passed_vetting and transit.sde >= 6.0:
-        is_known = bool(target.known_note and ("planet" in target.known_note.lower() or "jupiter" in target.known_note.lower() or "saturn" in target.known_note.lower() or "toi" in target.known_note.lower()))
+        note_l = (target.known_note or "").lower()
+        is_known = bool(
+            note_l
+            and "unlisted" not in note_l
+            and "not in" not in note_l
+            and any(k in note_l for k in ("planet", "jupiter", "saturn", "toi"))
+        )
         disp = (
             StellarDisposition.CONFIRMED_EXOPLANET_MATCH
             if is_known
