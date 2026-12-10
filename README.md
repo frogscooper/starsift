@@ -28,17 +28,30 @@ Every Archil primitive maps directly to a real bottleneck in automated astronomy
 
 ---
 
-## Real Live Archil Discoveries (Verified on `aws-us-east-1`)
+## Real Live Archil Benchmarks & Discoveries (`aws-us-east-1`)
 
-Starsift works on **any NASA TESS sector (`--sector 1` through `104+`)** and **any TIC ID**, automatically stitching multiple sectors per star to boost transit SNR. Live runs on Archil Firecracker sandboxes (`dsk-000000000029046e`) recovered:
+Starsift works on **any NASA TESS sector (`--sector 1` through `104+`)** and **any TIC ID**, automatically stitching multiple sectors per star to boost transit SNR.
 
-| Target | TESS Sector(s) | Starsift Result | Catalog / Verification |
-|---|---|---|---|
-| **TIC 206584800** *(TOI 7935.01)* | Sector 103 (`14,659` cadences) | `P = 1.0967 d`, `2,310 ppm`, `SDE = 11.14`, **PASS** (3/3 detrend stability) | Matches NASA ExoFOP `1.0972 d` (**0.04% accuracy**) |
-| **TIC 176193144** *(TOI 7934.01)* | Sector 103 (`14,900` cadences) | `P = 2.7047 d`, `4,718 ppm`, `SDE = 7.59`, **PASS** (3/3 detrend stability) | Matches NASA ExoFOP `2.7066 d` (**0.07% accuracy**) |
-| **Pi Mensae c** *(TIC 261136679)* | Sector 1 (`18,264` cadences) | `P = 6.2670 d`, `193 ppm`, `SDE = 7.98`, **PASS** | Matches published `6.2679 d` (**0.014% accuracy**) |
-| **TIC 14939457** | 2 stitched sectors (`33,854` cadences) | `P = 0.7573 d`, `SDE = 11.83`, `Sec SNR = 43.4` | **Not in NASA TOI / Not in SIMBAD** (uncataloged binary/variable) |
-| **TIC 17528840** | 2 stitched sectors (`32,095` cadences) | `P = 0.4236 d`, `SDE = 12.55` across 350 d | **Not in NASA TOI / Not in SIMBAD** (uncataloged periodic star) |
+### Measured Archil Firecracker Telemetry (Live Session `hunt-171a619a`, Disk `dsk-000000000029046e`)
+
+| Metric | Measured Live on Archil (`aws-us-east-1`) |
+|---|---|
+| **Base Sandbox Cold Setup** (`python:3.12-slim` + astronomy stack + firewall + checkpoint) | **`17.8 s`** |
+| **Copy-on-Write Firecracker Fork Latency** (6 live forks: 3 workers + 3 deep-dives) | **`1,230 – 1,964 ms`** (avg **`1,626 ms`**) |
+| **Fork Speedup vs. Cold Boot** | **`10.9× faster`** |
+| **Sandbox Egress Firewall During Analysis** | **`offline-deny-all`** (air-gapped KVM) |
+| **Persisted Observatory Catalog** (verified via serverless `disk.exec`) | **`28` star dossiers** + plots + SQLite catalog |
+
+### Real NASA TESS Recoveries & Uncataloged Hits (Verified in Air-Gapped Archil Forks)
+
+| Target | TESS Data | Starsift Two-Stage BLS | Air-Gapped AI Bootstrap Script | Catalog Cross-Match |
+|---|---|---|---|---|
+| **TIC 206584800** *(TOI 7935.01)* | Sector 103 (`14,659` cadences) | `P = 1.0975 d`, `2,466 ppm`, **`SDE = 11.15`**, **PASS** (3/3 detrend) | `2,744.5 ± 155.3 ppm`, ratio `1.13` (**U-shaped/planetary**) | Matches NASA ExoFOP `1.0972 d` (**0.027% accuracy**) |
+| **TIC 176193144** *(TOI 7934.01)* | Sector 103 (`14,900` cadences) | `P = 2.7060 d`, `4,986 ppm`, **`SDE = 7.84`**, **PASS** (3/3 detrend) | `6,286.4 ± 189.1 ppm`, ratio `1.08` (**U-shaped/planetary**) | Matches NASA ExoFOP `2.7066 d` (**0.022% accuracy**) |
+| **Pi Mensae c** *(TIC 261136679)* | Sector 1 (`18,264` cadences) | `P = 6.2675 d`, `194 ppm`, **`SDE = 7.98`**, **PASS** (3/3 detrend) | `276.5 ± 5.8 ppm`, ratio `1.02` (**U-shaped/planetary**) | Matches published `6.2679 d` (**0.006% accuracy**) |
+| **TIC 14939457** | 2 stitched sectors (`33,854` cadences) | `P = 0.7573 d`, **`SDE = 11.83`**, `Sec SNR = 43.4` | — | **Not in NASA TOI / Not in SIMBAD** (uncataloged binary/variable) |
+| **TIC 17528840** | 2 stitched sectors (`32,095` cadences) | `P = 0.4236 d`, **`SDE = 12.55`** across 350 d | — | **Not in NASA TOI / Not in SIMBAD** (uncataloged periodic star) |
+| **TIC 15639897** | Sectors 103+104 (`31,819` cadences) | `P = 0.6383 d`, **`SDE = 6.54`**, `Sec SNR = 26.1` | — | **Not in NASA TOI / Not in SIMBAD** (uncataloged variable/binary) |
 
 ![Real TESS Sector 103 Recovery — TIC 206584800](assets/sector103_tic_206584800.png)
 
