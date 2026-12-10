@@ -103,8 +103,8 @@ Starsift is **not sector-specific** — it scans **any TESS sector (`1`–`104+`
 
 ### 1. Install
 ```bash
-git clone https://github.com/frogscooper/archil-hackathon.git
-cd archil-hackathon
+git clone https://github.com/frogscooper/starsift.git
+cd starsift
 uv sync --python 3.12
 ```
 

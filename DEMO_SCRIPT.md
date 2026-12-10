@@ -3,7 +3,7 @@
 Complete **The Nice List** for the [Archil Holiday Hackathon](https://archil.com/holiday-hackathon) before **Dec 14, 11:59pm PT**:
 
 - [x] **1. Built on Archil** — Persistent Archil Disk, Firecracker Sandboxes, copy-on-write Sandbox Forking (`10.9×` faster than cold boot), Air-Gapped Egress Firewall (`offline-deny-all`), Serverless `disk.exec`, Parallel `disk.grep`, and `disk.share`.
-- [ ] **2. Public GitHub repo** — Flip `frogscooper/archil-hackathon` to Public when ready to submit.
+- [ ] **2. Public GitHub repo** — Flip `frogscooper/starsift` to Public when ready to submit.
 - [ ] **3. Public (or Unlisted) YouTube demo video** — Follow the 90-second script below.
 - [ ] **4. Post on X** — Tag `@archildata` and include `#ArchilHolidayHack` + your repo & YouTube links.
 
@@ -58,6 +58,6 @@ An autonomous agent that hunts NASA TESS space telescope data across air-gapped,
 🔒 offline-deny-all firewall for AI-generated verification code
 🪐 Recovered TESS Sector 103 candidates to 0.02% accuracy & flagged uncataloged SIMBAD variables
 
-Repo: https://github.com/frogscooper/archil-hackathon
+Repo: https://github.com/frogscooper/starsift
 Demo: <YOUR_YOUTUBE_URL>
 ```
