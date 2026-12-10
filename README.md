@@ -21,9 +21,26 @@ Every Archil primitive maps directly to a real bottleneck in automated astronomy
 | **Firecracker Base Sandbox** (`client.sandboxes.create` + `SandboxMountSpec`) | Boots a single `python:3.12-slim` microVM with the Archil disk mounted at `/mnt/observatory` and installs `astropy`, `scipy`, `numpy`, and `matplotlib` **once** onto the persistent root disk. |
 | **Dynamic Egress Firewall** (`SandboxNetwork` / `update_network`) | Allows NASA MAST & PyPI during provisioning, then locks down egress to `default: "deny"` (air-gapped) before executing analysis workers. Gracefully falls back to Archil's managed allowlist on Free plans (`403 sandbox_network_plan_required`). |
 | **Copy-on-Write Sandbox Forking** (`sandbox.stop` → `sandbox.fork`) | Checkpoints the prepared base sandbox and forks parallel Firecracker worker VMs in milliseconds — zero `pip install` wait per star. Each fork analyzes a different TESS star in hardware-isolated KVM. |
-| **Specialist Deep-Dive Forking** (`sandbox.fork`) | Whenever a worker finds a vetted transit with `SDE >= 6.0`, Starsift forks an extra specialist sandbox to run a 3-window detrending stability grid (`0.40d`, `0.75d`, `1.20d`) and mask the primary planet's transits to hunt for a **second transiting planet** in the same system. |
+| **Specialist Deep-Dive & Air-Gapped AI Code** (`sandbox.fork`) | Whenever a worker finds a vetted transit with `SDE >= 6.0`, Starsift forks an extra specialist sandbox to run a 3-window detrending stability grid (`0.40d`, `0.75d`, `1.20d`), mask the primary transit to search for a **second planet**, and **generate + execute a custom Python bootstrap uncertainty & V-shape verification script** inside the air-gapped microVM. |
+| **Quantified Fork Telemetry & `disk.share()`** | Measures exact base cold-setup time vs. copy-on-write fork latency (and speedup multiplier) in both the CLI and Mission Control, plus generates presigned Archil share URLs (`disk.share`) for any star's 4-panel PNG plot. |
 | **Serverless Execution** (`disk.exec`) | Runs lightweight catalog & dossier verification directly against the Archil disk without booting a full sandbox. |
 | **Parallel Disk Grep** (`disk.grep`) | Searches across all generated star dossiers on the Archil disk via `starsift search <pattern>` and the Mission Control web UI. |
+
+---
+
+## Real Live Archil Discoveries (Verified on `aws-us-east-1`)
+
+Starsift works on **any NASA TESS sector (`--sector 1` through `104+`)** and **any TIC ID**, automatically stitching multiple sectors per star to boost transit SNR. Live runs on Archil Firecracker sandboxes (`dsk-000000000029046e`) recovered:
+
+| Target | TESS Sector(s) | Starsift Result | Catalog / Verification |
+|---|---|---|---|
+| **TIC 206584800** *(TOI 7935.01)* | Sector 103 (`14,659` cadences) | `P = 1.0967 d`, `2,310 ppm`, `SDE = 11.14`, **PASS** (3/3 detrend stability) | Matches NASA ExoFOP `1.0972 d` (**0.04% accuracy**) |
+| **TIC 176193144** *(TOI 7934.01)* | Sector 103 (`14,900` cadences) | `P = 2.7047 d`, `4,718 ppm`, `SDE = 7.59`, **PASS** (3/3 detrend stability) | Matches NASA ExoFOP `2.7066 d` (**0.07% accuracy**) |
+| **Pi Mensae c** *(TIC 261136679)* | Sector 1 (`18,264` cadences) | `P = 6.2670 d`, `193 ppm`, `SDE = 7.98`, **PASS** | Matches published `6.2679 d` (**0.014% accuracy**) |
+| **TIC 14939457** | 2 stitched sectors (`33,854` cadences) | `P = 0.7573 d`, `SDE = 11.83`, `Sec SNR = 43.4` | **Not in NASA TOI / Not in SIMBAD** (uncataloged binary/variable) |
+| **TIC 17528840** | 2 stitched sectors (`32,095` cadences) | `P = 0.4236 d`, `SDE = 12.55` across 350 d | **Not in NASA TOI / Not in SIMBAD** (uncataloged periodic star) |
+
+![Real TESS Sector 103 Recovery — TIC 206584800](assets/sector103_tic_206584800.png)
 
 ---
 
@@ -75,13 +92,16 @@ export ARCHIL_REGION="aws-us-east-1"
 # export OPENROUTER_API_KEY="sk-or-..."
 ```
 
-### 3. Run an Autonomous TESS Exoplanet Hunt on Archil
+### 3. Run an Autonomous TESS Exoplanet Hunt or Sector Sweep on Archil
 ```bash
-# Hunt 4 curated real NASA TESS targets across 3 parallel forked Archil sandboxes
+# Hunt curated real NASA TESS targets across 3 parallel forked Archil sandboxes
 uv run starsift hunt --limit 4 --forks 3
 
-# Or hunt specific TESS Input Catalog (TIC) stars
-uv run starsift hunt --tic 100100827 --tic 261136679 --tic 307210830
+# Hunt ANY specific TESS Input Catalog (TIC) stars
+uv run starsift hunt --tic 206584800 --tic 176193144 --tic 261136679
+
+# Sweep ANY TESS sector for UNLISTED stars (auto-excludes known NASA TOIs, stitches multi-sector data, cross-matches SIMBAD!)
+uv run starsift sweep --sector 103 --count 20 --forks 4 --sectors 2
 ```
 
 ### 4. Launch Mission Control Dashboard

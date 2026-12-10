@@ -19,6 +19,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -98,7 +99,12 @@ class StarsiftAgent:
         if self.on_event:
             self.on_event(ev)
 
-    def _record_sandbox(self, handle: SandboxHandle, target_tic: int | None = None) -> None:
+    def _record_sandbox(
+        self,
+        handle: SandboxHandle,
+        target_tic: int | None = None,
+        provision_ms: float | None = None,
+    ) -> None:
         for rec in self.report.sandboxes:
             if rec.sandbox_id == handle.sandbox_id:
                 rec.status = handle.status
@@ -106,6 +112,8 @@ class StarsiftAgent:
                 rec.exposed_url = handle.exposed_url
                 if target_tic is not None:
                     rec.target_tic = target_tic
+                if provision_ms is not None:
+                    rec.provision_ms = round(provision_ms, 1)
                 return
         self.report.sandboxes.append(
             SandboxRecord(
@@ -117,6 +125,7 @@ class StarsiftAgent:
                 firewall_mode=handle.firewall_mode,
                 target_tic=target_tic,
                 exposed_url=handle.exposed_url,
+                provision_ms=round(provision_ms, 1) if provision_ms is not None else None,
             )
         )
 
@@ -206,6 +215,7 @@ class StarsiftAgent:
 
     def _prepare_base_sandbox(self) -> SandboxHandle:
         """Create and provision the base Firecracker sandbox with the astronomy stack."""
+        t0 = time.perf_counter()
         base_name = f"starsift-base-{self.session_id[-4:]}"
         self._emit(
             "provision",
@@ -244,11 +254,14 @@ class StarsiftAgent:
 
         # Stop base sandbox so Archil checkpoints its root disk for millisecond copy-on-write forks
         self.backend.stop_sandbox(base)
-        self._record_sandbox(base)
+        setup_s = time.perf_counter() - t0
+        self.report.base_setup_seconds = round(setup_s, 2)
+        self._record_sandbox(base, provision_ms=setup_s * 1000.0)
         self._emit(
             "checkpoint",
-            f"Stopped & checkpointed base sandbox {base.sandbox_id} — ready for copy-on-write forking",
+            f"Stopped & checkpointed base sandbox {base.sandbox_id} in {setup_s:.1f}s — ready for copy-on-write forking",
             sandbox_id=base.sandbox_id,
+            setup_seconds=round(setup_s, 2),
         )
         return base
 
@@ -262,18 +275,21 @@ class StarsiftAgent:
         cleanup_forks: bool = True,
     ) -> AnalysisResult:
         fork_name = f"starsift-tic-{target.tic_id}"
+        t_fork = time.perf_counter()
         worker = self.backend.fork_sandbox(
             base,
             name=fork_name,
             role="worker",
             labels={"tic_id": str(target.tic_id)},
         )
-        self._record_sandbox(worker, target_tic=target.tic_id)
+        fork_ms = (time.perf_counter() - t_fork) * 1000.0
+        self._record_sandbox(worker, target_tic=target.tic_id, provision_ms=fork_ms)
         self._emit(
             "fork",
-            f"Forked Firecracker worker '{fork_name}' ({worker.sandbox_id}) from base {base.sandbox_id}",
+            f"Forked Firecracker worker '{fork_name}' ({worker.sandbox_id}) in {fork_ms:.0f} ms from base {base.sandbox_id}",
             sandbox_id=worker.sandbox_id,
             tic_id=target.tic_id,
+            fork_ms=round(fork_ms, 1),
         )
 
         obs_path = self.backend.mount_path
@@ -312,19 +328,22 @@ class StarsiftAgent:
     ) -> AnalysisResult:
         tic = result.target.tic_id
         fork_name = f"starsift-deepdive-{tic}"
+        t_fork = time.perf_counter()
         specialist = self.backend.fork_sandbox(
             base,
             name=fork_name,
             role="deep-dive",
             labels={"tic_id": str(tic), "stage": "deep-dive"},
         )
-        self._record_sandbox(specialist, target_tic=tic)
+        fork_ms = (time.perf_counter() - t_fork) * 1000.0
+        self._record_sandbox(specialist, target_tic=tic, provision_ms=fork_ms)
         self._emit(
             "deep-dive",
             f"Promising transit on {result.target.name} (SDE={result.transit.sde if result.transit else 0})! "
-            f"Forked specialist sandbox '{fork_name}' for multi-window detrending & 2nd-planet search",
+            f"Forked specialist sandbox '{fork_name}' in {fork_ms:.0f} ms for detrending grid, 2nd-planet search & AI script",
             sandbox_id=specialist.sandbox_id,
             tic_id=tic,
+            fork_ms=round(fork_ms, 1),
         )
         obs_path = self.backend.mount_path
         py = self._python_bin()
@@ -339,6 +358,24 @@ class StarsiftAgent:
                     self.backend.get_bytes(f"results/tic_{tic}/deep_dive.json").decode("utf-8")
                 )
                 result.deep_dive_notes = str(dd.get("summary", ""))
+
+            # Generate and execute a custom verification script inside the air-gapped fork!
+            script_src = self.brain.generate_followup_script(result, obs_path)
+            script_key = f"results/tic_{tic}/verify_candidate.py"
+            self.backend.put_bytes(
+                script_key, script_src.encode("utf-8"), content_type="text/x-python"
+            )
+            result.custom_script_path = script_key
+            v_out = self.backend.exec_in_sandbox(
+                specialist, f"{py} {obs_path}/{script_key}", timeout=60
+            )
+            if v_out.exit_code == 0 and v_out.stdout.strip():
+                result.custom_script_output = v_out.stdout.strip()[:500]
+                self._emit(
+                    "verify",
+                    f"Air-gapped AI verification script on TIC {tic}: {result.custom_script_output}",
+                    tic_id=tic,
+                )
             return result
         finally:
             if cleanup_forks:
@@ -585,6 +622,20 @@ class StarsiftAgent:
             self.backend.pause_sandbox(base)
             self._record_sandbox(base)
             self._emit("hibernate", f"Paused observatory sandbox {base.sandbox_id} (zero idle compute cost)")
+
+        # Compute quantified Archil fork speedup telemetry
+        fork_times = [
+            s.provision_ms
+            for s in self.report.sandboxes
+            if s.parent_id is not None and s.provision_ms is not None and s.provision_ms > 0
+        ]
+        if fork_times:
+            avg_ms = sum(fork_times) / len(fork_times)
+            self.report.avg_fork_ms = round(avg_ms, 1)
+            if self.report.base_setup_seconds and self.report.base_setup_seconds > 0:
+                self.report.fork_speedup_x = round(
+                    (self.report.base_setup_seconds * 1000.0) / max(avg_ms, 1.0), 1
+                )
 
         self.report.finished_at = utc_now_iso()
         self.backend.put_bytes(

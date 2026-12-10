@@ -60,6 +60,7 @@ def _print_event(ev: HuntEvent) -> None:
         "hunt": "bright_blue",
         "analyzed": "bright_green",
         "deep-dive": "bright_yellow",
+        "verify": "bold green",
         "crossmatch": "bright_magenta",
         "serverless": "cyan",
         "hibernate": "dim",
@@ -109,6 +110,13 @@ def _render_results_table(report: HuntReport) -> None:
 
     console.print()
     console.print(table)
+    if report.base_setup_seconds is not None and report.avg_fork_ms is not None:
+        speedup = f" ({report.fork_speedup_x:.1f}× faster than cold boot)" if report.fork_speedup_x else ""
+        console.print(
+            f"[bold cyan]Archil Fork Telemetry:[/bold cyan] "
+            f"Base setup [yellow]{report.base_setup_seconds:.1f}s[/yellow] | "
+            f"Avg copy-on-write fork [green]{report.avg_fork_ms:.0f} ms[/green]{speedup}"
+        )
     console.print()
     for r in report.results:
         if r.agent_summary:

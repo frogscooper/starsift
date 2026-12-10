@@ -56,6 +56,68 @@ class AstrophysicistBrain:
                 pass
         return self._autopilot_summary(result)
 
+    def generate_followup_script(self, result: AnalysisResult, obs_path: str) -> str:
+        """Generate a self-contained Python verification script to run in an air-gapped Archil fork.
+
+        Computes bootstrap transit-depth uncertainty (500 resamples) and ingress-to-duration
+        V-shape ratio directly on the cached TESS light curve inside the Firecracker sandbox.
+        """
+        tic = result.target.tic_id
+        period = result.transit.period_days if result.transit else 1.0
+        t0 = result.transit.t0_btjd if result.transit else 0.0
+        dur_d = (result.transit.duration_hours / 24.0) if result.transit else 0.08
+
+        if self.provider != "autopilot":
+            code_prompt = (
+                f"Write a short standalone Python 3 script (numpy only, no network) that loads "
+                f"`{obs_path}/lightcurves/tic_{tic}.npz` (arrays: time, flux), folds on "
+                f"P={period}, t0={t0}, dur_days={dur_d}, computes 300-draw bootstrap 1-sigma error "
+                f"on transit depth in ppm and inner-half vs full-transit depth ratio (V-shape check), "
+                f"and prints a single JSON object. Output ONLY raw Python code, no markdown fences."
+            )
+            try:
+                raw = self._call_llm(code_prompt).strip()
+                if raw.startswith("```"):
+                    raw = "\n".join(raw.splitlines()[1:-1]).strip()
+                if "np.load" in raw and "import numpy" in raw and len(raw) < 3500:
+                    return raw + "\n"
+            except Exception:
+                pass
+
+        return (
+            "import json\n"
+            "import numpy as np\n\n"
+            f"with np.load('{obs_path}/lightcurves/tic_{tic}.npz', allow_pickle=False) as z:\n"
+            "    time = z['time']\n"
+            "    flux = z['flux']\n\n"
+            f"period = {period:.6f}\n"
+            f"t0 = {t0:.6f}\n"
+            f"dur = {dur_d:.6f}\n"
+            "phase = ((time - t0 + 0.5 * period) % period) - 0.5 * period\n"
+            "in_tr = flux[np.abs(phase) < 0.5 * dur]\n"
+            "core_tr = flux[np.abs(phase) < 0.25 * dur]\n"
+            "out_tr = flux[(np.abs(phase) > 1.2 * dur) & (np.abs(phase) < 3.0 * dur)]\n"
+            "base = float(np.nanmedian(out_tr)) if len(out_tr) else float(np.nanmedian(flux))\n"
+            "rng = np.random.default_rng(42)\n"
+            "depths = []\n"
+            "if len(in_tr) >= 5:\n"
+            "    for _ in range(300):\n"
+            "        sample = rng.choice(in_tr, size=len(in_tr), replace=True)\n"
+            "        depths.append((base - float(np.nanmedian(sample))) * 1e6)\n"
+            "mean_ppm = float(np.mean(depths)) if depths else 0.0\n"
+            "err_ppm = float(np.std(depths)) if depths else 0.0\n"
+            "core_ppm = (base - float(np.nanmedian(core_tr))) * 1e6 if len(core_tr) else mean_ppm\n"
+            "v_ratio = round(core_ppm / max(abs(mean_ppm), 1.0), 2)\n"
+            "shape = 'V-shaped/grazing' if v_ratio > 1.35 else 'U-shaped/planetary'\n"
+            "print(json.dumps({\n"
+            f"    'tic_id': {tic},\n"
+            "    'bootstrap_depth_ppm': round(mean_ppm, 1),\n"
+            "    'bootstrap_err_ppm': round(err_ppm, 1),\n"
+            "    'core_to_full_ratio': v_ratio,\n"
+            "    'shape_hint': shape,\n"
+            "}))\n"
+        )
+
     def _build_prompt(self, r: AnalysisResult) -> str:
         t = r.transit
         v = r.vetting

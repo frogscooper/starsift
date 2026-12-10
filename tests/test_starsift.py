@@ -84,6 +84,10 @@ def test_end_to_end_agent_hunt_and_dashboard(tmp_path: Path) -> None:
     ]
     assert len(planet_results) >= 1
     assert "Detrending stability" in planet_results[0].deep_dive_notes
+    assert planet_results[0].custom_script_path is not None
+    assert "bootstrap_depth_ppm" in planet_results[0].custom_script_output
+    assert report.base_setup_seconds is not None
+    assert report.avg_fork_ms is not None
 
     # Verify SQLite catalog persisted cleanly
     db_path = tmp_path / "obs" / "catalog.db"
@@ -105,6 +109,10 @@ def test_end_to_end_agent_hunt_and_dashboard(tmp_path: Path) -> None:
     plot_resp = client.get(f"/api/plot/{tic_id}")
     assert plot_resp.status_code == 200
     assert plot_resp.headers["content-type"] == "image/png"
+
+    share_resp = client.get(f"/api/share/{tic_id}")
+    assert share_resp.status_code == 200
+    assert share_resp.json()["url"] is not None
 
     dossier_resp = client.get(f"/api/dossier/{tic_id}")
     assert dossier_resp.status_code == 200

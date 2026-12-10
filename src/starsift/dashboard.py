@@ -201,17 +201,37 @@ DASHBOARD_HTML = """<!doctype html>
       const flags = v && v.vetting_flags && v.vetting_flags.length
         ? v.vetting_flags.join(', ')
         : 'All automated vetting checks passed';
+      const aiBlock = r.custom_script_output
+        ? `<div style="margin-top:8px;color:#34d399;font-size:12.5px;" class="mono"><strong>Air-Gapped AI Verification (${r.custom_script_path || 'verify_candidate.py'}):</strong> ${r.custom_script_output}</div>`
+        : '';
       document.getElementById('detail-panel').innerHTML = `
         <img class="plot-img" src="/api/plot/${r.target.tic_id}" alt="TESS Diagnostic Plot" />
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+          <button onclick="sharePlot(${r.target.tic_id})">Generate Archil Share Link (disk.share)</button>
+          <span id="share-status" class="mono" style="font-size:12px;color:#94a3b8;"></span>
+        </div>
         <div class="summary-box">
           <div><strong>Astrophysicist Assessment:</strong> ${r.agent_summary || '—'}</div>
           ${r.deep_dive_notes ? `<div style="margin-top:8px;color:#38bdf8;"><strong>Specialist Deep-Dive Fork:</strong> ${r.deep_dive_notes}</div>` : ''}
+          ${aiBlock}
           <div style="margin-top:8px;font-size:12.5px;color:#94a3b8;">
             <strong>Source:</strong> ${r.data_source} (Sector ${r.sector_used ?? '—'}, ${r.num_points.toLocaleString()} cadences) &nbsp;|&nbsp;
             <strong>Vetting:</strong> ${flags}
           </div>
         </div>
       `;
+    }
+
+    async function sharePlot(ticId) {
+      const st = document.getElementById('share-status');
+      st.textContent = 'Generating presigned Archil URL...';
+      const res = await fetch('/api/share/' + ticId);
+      const data = await res.json();
+      if (data.url) {
+        st.innerHTML = `<a href="${data.url}" target="_blank" style="color:#38bdf8;">${data.url.slice(0, 72)}...</a>`;
+      } else {
+        st.textContent = 'Share URL unavailable on this backend.';
+      }
     }
 
     async function runGrep() {
@@ -249,11 +269,18 @@ DASHBOARD_HTML = """<!doctype html>
       const forks = report.sandboxes.filter(s => s.parent_id).length;
       const topSde = report.results.reduce((m, r) => Math.max(m, r.transit ? r.transit.sde : 0), 0);
 
+      const baseStr = report.base_setup_seconds != null ? report.base_setup_seconds.toFixed(1) + 's' : '—';
+      const forkStr = report.avg_fork_ms != null ? Math.round(report.avg_fork_ms) + ' ms' : '—';
+      const speedupStr = report.fork_speedup_x != null ? report.fork_speedup_x.toFixed(1) + '×' : '—';
+
       document.getElementById('stats-grid').innerHTML = `
         <div class="card"><div class="stat-label">Stars Analyzed</div><div class="stat-value">${report.results.length}</div></div>
         <div class="card"><div class="stat-label">Exoplanet Candidates</div><div class="stat-value mint">${planets}</div></div>
         <div class="card"><div class="stat-label">Top BLS SDE</div><div class="stat-value gold">${topSde.toFixed(2)}</div></div>
         <div class="card"><div class="stat-label">Sandboxes Forked</div><div class="stat-value accent">${forks}</div></div>
+        <div class="card"><div class="stat-label">Base Cold Setup</div><div class="stat-value">${baseStr}</div></div>
+        <div class="card"><div class="stat-label">Avg Fork Time</div><div class="stat-value mint">${forkStr}</div></div>
+        <div class="card"><div class="stat-label">Fork Speedup</div><div class="stat-value gold">${speedupStr}</div></div>
       `;
 
       document.getElementById('results-body').innerHTML = report.results.map((r, idx) => {
@@ -331,5 +358,13 @@ def create_dashboard_app(backend: ObservatoryBackend) -> FastAPI:
     def grep_disk(q: str = Query(..., min_length=1)) -> dict[str, Any]:
         matches = backend.grep_disk("results", q)
         return {"query": q, "matches": matches}
+
+    @app.get("/api/share/{tic_id}")
+    def share_plot(tic_id: int) -> dict[str, Any]:
+        key = f"results/tic_{tic_id}/diagnostic.png"
+        if not backend.exists(key):
+            raise HTTPException(status_code=404, detail=f"Plot not found for TIC {tic_id}")
+        url = backend.share_url(key, expires_in=3600)
+        return {"tic_id": tic_id, "key": key, "url": url}
 
     return app

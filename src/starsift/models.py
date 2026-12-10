@@ -90,6 +90,8 @@ class AnalysisResult(BaseModel):
     sandbox_id: str | None = None
     forked_from: str | None = None
     deep_dive_notes: str = ""
+    custom_script_path: str | None = None
+    custom_script_output: str = ""
     analyzed_at: str = Field(default_factory=utc_now_iso)
     error: str | None = None
 
@@ -105,6 +107,9 @@ class SandboxRecord(BaseModel):
     firewall_mode: str = "managed-or-custom"
     target_tic: int | None = None
     exposed_url: str | None = None
+    provision_ms: float | None = Field(
+        default=None, description="Time to create/provision or fork this sandbox in ms"
+    )
     created_at: str = Field(default_factory=utc_now_iso)
 
 
@@ -131,4 +136,7 @@ class HuntReport(BaseModel):
     sandboxes: list[SandboxRecord] = Field(default_factory=list)
     results: list[AnalysisResult] = Field(default_factory=list)
     events: list[HuntEvent] = Field(default_factory=list)
+    base_setup_seconds: float | None = None
+    avg_fork_ms: float | None = None
+    fork_speedup_x: float | None = None
     dashboard_url: str | None = None
